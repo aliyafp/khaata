@@ -136,6 +136,18 @@ body {
 .auth-local-access strong { color: #800020; font-size: 15px; }
 .auth-local-access span { color: #625440; font-size: 13px; line-height: 1.45; }
 .auth-local-access button { align-items: center; background: #245c3a; border: 0; border-radius: 8px; color: white; cursor: pointer; display: flex; font-size: 15px; font-weight: 800; gap: 8px; justify-content: center; min-height: 46px; }
+.sample-toggle { align-items: center; background: #fff0d1; border: 1px solid #d58a2d; border-radius: 9px; color: #642039; cursor: pointer; display: inline-flex; font-size: 14px; font-weight: 850; gap: 7px; min-height: 40px; padding: 8px 12px; white-space: nowrap; }
+.sample-toggle:hover, .sample-toggle-on { background: #f4c430; color: #4d1b0b; }
+.demo-banner { align-items: center; display: flex; gap: 10px; justify-content: center; min-height: 46px; padding: 7px 16px; }
+.demo-banner > span { flex: 0 1 auto; font-size: 14px; }
+.demo-banner strong { color: #800020; font-size: 14px; }
+.demo-banner button { align-items: center; color: #800020; display: inline-flex; font-size: 13px; gap: 5px; width: auto; }
+@media (max-width: 760px) {
+  .sample-toggle { font-size: 0; min-height: 38px; padding: 8px; }
+  .sample-toggle svg { height: 18px; width: 18px; }
+  .demo-banner { align-items: flex-start; flex-wrap: wrap; }
+  .demo-banner > span { font-size: 12px; }
+}
 .auth-art::after { content: ""; }
 
 @media (max-width: 850px) {
