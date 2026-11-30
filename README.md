@@ -1,5 +1,7 @@
 # Khaata
 
+**Live demo:** https://khaata-retail-register.embarko.app
+
 A voice-friendly shop register for small retailers. This first implementation is a local demonstration: records persist in the current browser using `localStorage`. No Supabase project is connected and no account, cloud backup or multi-device sync is active.
 
 ## What works in the local demo
