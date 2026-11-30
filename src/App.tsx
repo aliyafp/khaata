@@ -58,6 +58,7 @@ import {
   commitTransaction,
   dateLabel,
   emptyState,
+  makeDemo,
   makeId,
   money,
   now,
@@ -288,6 +289,8 @@ function Workspace({
   });
   const navigate = useNavigate();
   const [data, setData] = useState<State>(initial.data),
+    [demoMode, setDemoMode] = useState(false),
+    [demoData, setDemoData] = useState<State>(() => makeDemo(initial.data.settings.businessType || "general")),
     [bootError, setBootError] = useState(initial.error),
     [toast, setToast] = useState(""),
     [modal, setModal] = useState<
@@ -325,12 +328,27 @@ function Workspace({
     setToast(message);
     window.setTimeout(() => setToast(""), 3300);
   };
+  const displayData = demoMode ? demoData : data;
+  const setDisplayData: Dispatch<SetStateAction<State>> = (update) => {
+    if (demoMode) setDemoData(update);
+    else setData(update);
+  };
+  const toggleDemoMode = () => {
+    if (!demoMode) {
+      setDemoData(makeDemo(data.settings.businessType || "general"));
+      setDemoMode(true);
+      notify("Sample data is on. Your saved shop records are untouched.");
+    } else {
+      setDemoMode(false);
+      notify("Back to your saved shop records.");
+    }
+  };
   const clearedWorkspace = () => storageMode === "cloud"
     ? { ...emptyState, settings: { ...emptyState.settings, storeName: data.settings.storeName } }
     : resetState();
   const api: StoreApi = {
-    data,
-    setData,
+    data: displayData,
+    setData: setDisplayData,
     notify,
     openProduct: () => setModal("product"),
     openTransaction: (kind) => setModal(kind),
@@ -356,11 +374,11 @@ function Workspace({
           </div>
           <div className="store-switch">
             <div className="store-avatar">
-              {data.settings.storeName.slice(0, 1).toUpperCase()}
+              {displayData.settings.storeName.slice(0, 1).toUpperCase()}
             </div>
             <div className="store-name">
               <span>YOUR STORE</span>
-              <strong>{data.settings.storeName}</strong>
+              <strong>{displayData.settings.storeName}</strong>
             </div>
           </div>
           <p className="nav-label">WORKSPACE</p>
@@ -378,7 +396,7 @@ function Workspace({
                 <Icon size={18} />
                 <span>{label}</span>
                 {to === "/inventory" &&
-                  data.products.filter(
+                  displayData.products.filter(
                     (p) => !p.archived && p.qty <= p.threshold,
                   ).length > 0 && <i className="nav-dot" />}
               </NavLink>
@@ -448,8 +466,11 @@ function Workspace({
             </div>
             <div className="top-actions">
               <div className="live-mode">
-                <i /> {storageLabel ?? "Saved on this device"}
+                <i /> {demoMode ? "Sample data · not saved" : storageLabel ?? "Saved on this device"}
               </div>
+              <button type="button" className={`sample-toggle ${demoMode ? "sample-toggle-on" : ""}`} aria-pressed={demoMode} onClick={toggleDemoMode}>
+                <Sparkles size={16} /> {demoMode ? "Exit demo" : "Try sample data"}
+              </button>
               <Link className="help-top" to="/voice">
                 <Headphones size={17} />
                 <span>Help</span>
@@ -461,15 +482,14 @@ function Workspace({
               </Link>
             </div>
           </header>
-          {data.sampleData && (
+          {demoMode && (
             <div className="demo-banner">
               <Sparkles size={15} />
               <span>
-                <strong>Sample store</strong> — example transactions are
-                labelled and stored {storageMode === "cloud" ? "in your shop account" : "only in this browser"}.
+                <strong>Demo view</strong> — sample entries are temporary. Your saved products and transactions are safe.
               </span>
-              <button onClick={() => setData(clearedWorkspace())}>
-                Clear sample data <X size={14} />
+              <button onClick={toggleDemoMode}>
+                Return to my shop <ArrowRight size={14} />
               </button>
             </div>
           )}
@@ -507,7 +527,7 @@ function Workspace({
               <Route path="/voice" element={<VoicePage />} />
               <Route
                 path="/settings"
-                element={<Settings onClear={() => setClearConfirm(true)} storageMode={storageMode} onSignOut={onSignOut} />}
+                element={<Settings key={demoMode ? "sample-settings" : "saved-settings"} onClear={() => demoMode ? notify("Exit demo mode before clearing your saved shop records.") : setClearConfirm(true)} storageMode={storageMode} onSignOut={onSignOut} />}
               />
               <Route path="*" element={<Dashboard />} />
             </Routes>
@@ -573,6 +593,11 @@ function Workspace({
                 <Button
                   kind="quiet"
                   onClick={() => {
+                    if (demoMode) {
+                      setClearConfirm(false);
+                      notify("Exit demo mode before clearing your saved shop records.");
+                      return;
+                    }
                     setData(clearedWorkspace());
                     setClearConfirm(false);
                     notify(storageMode === "cloud" ? "Shop records cleared from Supabase." : "Local records cleared from this browser.");
