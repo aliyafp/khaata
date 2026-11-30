@@ -32,16 +32,17 @@ docker compose up --build
 
 Open [http://localhost:3000](http://localhost:3000). The Compose file builds the production app and serves it on port 3000. No `.env` file or secret keys are needed to start the local demo. To stop it, press `Ctrl+C` and run `docker compose down` in another terminal.
 
-For a Docker build connected to Supabase, copy `.env.example` to `.env` (Compose reads `.env` for build arguments), fill the two browser-safe values, then run `docker compose up --build`. `.env` is ignored by Git.
+For a Docker build connected to Supabase, copy `.env.example` to `.env` (Compose reads `.env` for build arguments), fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, then run `docker compose up --build`. `.env` is ignored by Git.
 
 ## Connect Supabase
 
-1. Create a Supabase project and run all three SQL migrations in filename order from `supabase/migrations/` in the Supabase SQL Editor. Migration 003 adds shop-type onboarding; if the first two were run already, apply only migration 003.
-2. In Supabase Auth settings, enable email/password sign-in and add the app URLs to the allowed redirect URLs. For local development, add `http://localhost:5173/**`; add your hosted app URL (including `/reset-password`) for password resets.
-3. Copy `.env.example` to `.env.local` and fill in the project URL and the browser-safe anon/publishable key from the Supabase project API settings.
-4. Run `npm run dev`. With valid settings, Khaata opens the sign-in screen. Without them, it opens the local demo.
+1. Create a Supabase project using an account you control.
+2. In its SQL Editor, paste the whole [`supabase/setup.sql`](supabase/setup.sql) file and run it once. This is for a new, empty project. If migrations 001 and 002 were already run, run only migration 003 instead.
+3. In Supabase Auth, enable email/password sign-in and add `http://localhost:5173/**` plus your hosted app URL to the allowed redirect URLs. Password reset uses the `/reset-password` route.
+4. Copy `.env.example` to `.env.local`. From the Supabase Connect dialog, copy the Project URL to `VITE_SUPABASE_URL` and the **publishable key** to `VITE_SUPABASE_PUBLISHABLE_KEY`.
+5. Run `npm run dev`. Khaata then signs in against Supabase and restores that user's saved shop snapshot on later visits.
 
-Never put a Supabase service-role key in frontend code or a public repository. Existing local browser records are not automatically copied into a new cloud shop.
+Never use a Supabase secret/service-role key in this browser app or a public repository. The publishable key is meant for browser apps and must be paired with the included row-level security policies. Existing local browser records are not automatically copied into a new cloud shop.
 
 ## Voice and languages
 
