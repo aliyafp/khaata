@@ -2,7 +2,7 @@
 
 ## Current running mode
 
-Without Supabase configuration, the app starts with a local-device access screen and stores records in this browser. With `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, `src/supabase.ts` creates a browser-safe client and `src/App.tsx` gates the workspace on the user's session. Email/password sign-up, sign-in, password reset and first-shop onboarding are implemented in `src/Auth.tsx` and the auth gate. Shop type is saved in `Settings.businessType`. `src/domain.ts` contains typed product and transaction models and calculations. `src/persist.ts` handles local mode; `src/cloud.ts` loads and saves authenticated shop snapshots.
+Without Supabase configuration, the app starts with a local-device access screen and stores records in this browser. With `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (or legacy `VITE_SUPABASE_ANON_KEY`), `src/supabase.ts` creates a browser-safe client and `src/App.tsx` gates the workspace on the user's session. Email/password sign-up, sign-in, password reset and first-shop onboarding are implemented in `src/Auth.tsx` and the auth gate. Shop type is saved in `Settings.businessType`. `src/domain.ts` contains typed product and transaction models and calculations. `src/persist.ts` handles local mode; `src/cloud.ts` loads and saves authenticated shop snapshots.
 
 Persistent monetary fields are integer paise. Display formatting converts to INR. Product variants in this MVP are represented by one stock row per product; the relational schema separates `products` and `product_variants` for a future connected setup.
 
