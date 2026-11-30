@@ -2,7 +2,7 @@
 
 **Live demo:** https://khaata-retail-register.embarko.app
 
-A voice-friendly shop register for small retailers. Without Supabase environment settings, the app opens in local demo mode and saves records in the current browser. With Supabase configured, it provides email sign-up/sign-in, shop onboarding and per-shop cloud sync.
+A voice-first shop register for small Indian retailers. New shops start with an empty book so owners can enter their own stock, purchases and sales. Without Supabase settings, entries save in the current browser. With Supabase configured, Khaata provides email sign-up/sign-in, shop onboarding and per-shop cloud sync.
 
 ## What works in the local demo
 
@@ -10,8 +10,9 @@ A voice-friendly shop register for small retailers. Without Supabase environment
 - Product list, search, stock alerts, adjustments and purchase/sale flows.
 - Integer-paise money storage, weighted-average purchase cost and sale-time cost capture.
 - Sale stock checks and a single-write local transaction update.
-- Sample dataset matching the supplied ₹25,750 purchase and ₹1,700 sale example. It is labelled and can be cleared from the banner or Settings.
-- Type or speak shop questions with a review-before-save step for voice-prepared transactions. Browser speech recognition varies; dictation through Wispr Flow can also be used in a focused text field.
+- Empty first-run workspace with no sample products or transactions; older sample data is cleared when the workspace opens.
+- Large voice recording control for continuous spoken lists, a reviewable book-page entry, item/category/quantity/price editing, and multi-item purchase or sale saving.
+- English, Hindi and Kannada browser speech recognition choices. Browser availability and recognition quality vary. Item parsing is best with clear phrases such as “bought 2 rice at 50 each, 3 oil at 120 each”; ambiguous entries remain editable before saving.
 
 ## Run locally
 
@@ -41,9 +42,9 @@ For a Docker build connected to Supabase, copy `.env.example` to `.env` (Compose
 
 Never put a Supabase service-role key in frontend code or a public repository. Existing local browser records are not automatically copied into a new cloud shop.
 
-## Voice and Wispr Flow
+## Voice and languages
 
-Khaata does not claim a native Wispr Flow integration. Wispr Flow is designed to dictate into the currently focused app field; the app keeps text-entry controls available for that workflow. The small microphone button uses the browser Web Speech API where supported and is a separate fallback. Browser recognition text is shown in the conversation before any transaction can be committed. The current local command interpreter understands only a limited English phrase set; language selection does not mean Hindi, Urdu or Kannada commands have been implemented.
+The microphone uses the browser Web Speech API and records until the user taps to finish. The resulting words are parsed locally into editable ledger rows; the app does not send speech to an AI service. English, Hindi and Kannada can be selected for browser recognition. Automatic item splitting works best with clear quantity, item and unit-price phrases; always review the rows before confirming. Wispr Flow can also dictate into the focused text field; Khaata does not claim a native Wispr Flow integration.
 
 Wispr Flow investigation: its official help describes desktop/mobile dictation workflows, while the official MCP connector is for accessing Flow content in compatible AI clients. No public in-app dictation SDK/API was verified for embedding Flow speech capture in Khaata. See [Wispr Flow setup](https://docs.wisprflow.ai/articles/3152211871-setup-guide) and [MCP connection guide](https://docs.wisprflow.ai/articles/9551372685-connect-an-mcp-client-to-wispr-flow-remote-mcp-server).
 
@@ -52,6 +53,6 @@ Wispr Flow investigation: its official help describes desktop/mobile dictation w
 - Local browser storage is not a secure multi-user database; do not use it for real shop records across devices.
 - Store data currently syncs as a revision-checked JSON snapshot under Supabase row-level security. The normalized product and transaction tables in the first migration are not yet used by the frontend, and inviting staff is not implemented.
 - Local browser records are not automatically migrated to Supabase. The cloud flow starts with a blank shop.
-- The initial screen loads a labelled sample store for quick evaluation. Clearing it starts a blank local store.
+- Voice recognition, item splitting and category suggestions run in the browser and are heuristic. They are not a substitute for checking the written book entry.
 - Product detail edits and archive are supported. Returns link back to the sale, cap the returned quantity, and let the user choose whether to add the item back to sellable stock. Full transaction corrections, a dedicated variant matrix, supplier records and return references in Supabase remain unimplemented. Do not treat this build as production-ready bookkeeping.
 - Sample opening inventory is demonstration data. When creating a real product, add stock through a recorded purchase.

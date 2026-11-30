@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight, KeyRound, Store, UserRound } from "lucide-react";
 import { supabase } from "./supabase";
+import { BrandMark, BrandWord } from "./Brand";
 
 export function AuthScreen() {
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
@@ -46,8 +47,8 @@ export function AuthScreen() {
     <main className="auth-shell">
       <section className="auth-card">
         <div className="auth-brand">
-          <div className="brand-mark"><span>ख</span></div>
-          <div><strong>khaata</strong><small>YOUR SHOP, IN GOOD HANDS</small></div>
+          <BrandMark />
+          <div><strong><BrandWord /></strong><small>YOUR SHOP, IN GOOD HANDS</small></div>
         </div>
         <p className="auth-eyebrow">A WARMER WAY TO RUN YOUR SHOP</p>
         <h1>{title}</h1>
@@ -99,7 +100,7 @@ export function ResetPasswordScreen() {
     }
   }
   return <main className="auth-shell auth-reset-shell"><section className="auth-card">
-    <div className="auth-brand"><div className="brand-mark"><span>ख</span></div><div><strong>khaata</strong><small>YOUR SHOP, IN GOOD HANDS</small></div></div>
+    <div className="auth-brand"><BrandMark /><div><strong><BrandWord /></strong><small>YOUR SHOP, IN GOOD HANDS</small></div></div>
     <p className="auth-eyebrow">ACCOUNT SECURITY</p><h1>Choose a new password</h1>
     <form className="auth-form" onSubmit={submit}><label>New password<input autoComplete="new-password" type="password" minLength={8} value={password} onChange={e => setPassword(e.target.value)} required /></label>
       {error && <p className="auth-message error" role="alert">{error}</p>}{message && <p className="auth-message success" role="status">{message}</p>}
@@ -115,7 +116,7 @@ export function StoreSetupScreen({ busy, error, onCreate }: { busy: boolean; err
     await onCreate(name.trim());
   }
   return <main className="auth-shell auth-reset-shell"><section className="auth-card">
-    <div className="auth-brand"><div className="brand-mark"><span>ख</span></div><div><strong>khaata</strong><small>YOUR SHOP, IN GOOD HANDS</small></div></div>
+    <div className="auth-brand"><BrandMark /><div><strong><BrandWord /></strong><small>YOUR SHOP, IN GOOD HANDS</small></div></div>
     <p className="auth-eyebrow">ONE LAST STEP</p><h1>Set up your shop</h1>
     <p className="auth-intro">This creates a private workspace for you. You can invite staff later from your store settings.</p>
     <form className="auth-form" onSubmit={submit}><label>Shop name<input autoComplete="organization" value={name} onChange={e => setName(e.target.value)} maxLength={120} placeholder="e.g. Rani's Clothing Store" required /></label>

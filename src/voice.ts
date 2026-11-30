@@ -201,9 +201,11 @@ export function interpret(text: string, state: State): VoiceResult {
   };
 }
 
-export function speak(message: string, enabled: boolean) {
+export function speak(message: string, enabled: boolean, language = "en-IN") {
   if (enabled && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(message));
+    const utterance = new SpeechSynthesisUtterance(message);
+    utterance.lang = language;
+    window.speechSynthesis.speak(utterance);
   }
 }

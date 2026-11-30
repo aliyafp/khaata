@@ -1,4 +1,4 @@
-import { emptyState, makeDemo, type State } from "./domain";
+import { emptyState, type State } from "./domain";
 const KEY = "khaata.local.v1";
 export function loadState(): State {
   const raw = localStorage.getItem(KEY);
@@ -9,14 +9,21 @@ export function loadState(): State {
         Array.isArray(parsed.products) &&
         Array.isArray(parsed.transactions) &&
         parsed.settings
-      )
+      ) {
+        // Older demos shipped with sample records. Start clean so each shopkeeper
+        // can try the ledger with their own information.
+        if (parsed.sampleData) {
+          localStorage.removeItem(KEY);
+          return emptyState;
+        }
         return parsed;
+      }
     } catch {
       throw new Error("Saved Khaata records could not be read.");
     }
     throw new Error("Saved Khaata records are incomplete.");
   }
-  return makeDemo();
+  return emptyState;
 }
 export function saveState(state: State) {
   localStorage.setItem(KEY, JSON.stringify(state));

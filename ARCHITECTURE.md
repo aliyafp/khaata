@@ -2,7 +2,7 @@
 
 ## Current running mode
 
-Without Supabase configuration, the browser app is a labelled local demo. With `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, `src/supabase.ts` creates a browser-safe client and `src/App.tsx` gates the workspace on the user's session. Email/password sign-up, sign-in, password reset and first-shop onboarding are implemented in `src/Auth.tsx` and the auth gate. `src/domain.ts` contains typed product and transaction models and calculations. `src/persist.ts` handles local mode; `src/cloud.ts` loads and saves authenticated shop snapshots. `src/voice.ts` classifies a small set of English commands and returns navigation, query, draft or unknown results.
+Without Supabase configuration, the app starts with a blank local book and stores records in this browser. With `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, `src/supabase.ts` creates a browser-safe client and `src/App.tsx` gates the workspace on the user's session. Email/password sign-up, sign-in, password reset and first-shop onboarding are implemented in `src/Auth.tsx` and the auth gate. `src/domain.ts` contains typed product and transaction models and calculations. `src/persist.ts` handles local mode; `src/cloud.ts` loads and saves authenticated shop snapshots.
 
 Persistent monetary fields are integer paise. Display formatting converts to INR. Product variants in this MVP are represented by one stock row per product; the relational schema separates `products` and `product_variants` for a future connected setup.
 
@@ -22,4 +22,4 @@ The current UI persists a complete `State` JSON snapshot per shop, so multi-line
 
 ## Voice and language
 
-Wispr Flow currently fits as system-level dictation into the focused text control; no native embedding is claimed. Browser speech recognition is an optional separate path. Recognition language is configurable, but command matching is currently English-only. The interpreter does not execute financial changes; it produces a draft that is shown for explicit confirmation and then sent through the same transaction service as manual entry.
+The voice page records a continuous browser speech session until the owner stops it. `src/ledger.ts` splits clear quantity-item-price phrases into multi-item purchase or sale rows and suggests categories using local rules. Hindi and Kannada are available as browser recognition languages; automatic parsing remains heuristic and should be checked. Rows are rendered as an editable book page, then committed through the same transaction service as manual entries. Unknown purchase items can create a product record; unknown sale items must be added to stock first. Speech is handled by the browser and not sent to an AI service.

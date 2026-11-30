@@ -24,6 +24,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
+  BookOpen,
   Check,
   CircleHelp,
   CreditCard,
@@ -32,6 +33,7 @@ import {
   LogOut,
   Menu,
   Mic,
+  AudioLines,
   Package,
   Plus,
   Search,
@@ -56,9 +58,9 @@ import {
   commitTransaction,
   dateLabel,
   emptyState,
-  makeDemo,
   makeId,
   money,
+  now,
   recordReturn,
   rupeesToPaise,
   summary,
@@ -66,10 +68,12 @@ import {
   type State,
   type TxDraftLine,
 } from "./domain";
+import { guessCategory, parseLedgerSpeech, type LedgerItem } from "./ledger";
 import { loadState, resetState } from "./persist";
 import { interpret, speak } from "./voice";
 import { supabase } from "./supabase";
 import { AuthScreen, ResetPasswordScreen, StoreSetupScreen } from "./Auth";
+import { BrandMark, BrandWord } from "./Brand";
 import {
   createStore,
   getMyStores,
@@ -184,7 +188,7 @@ function SupabaseRoot() {
 
 function StartupScreen({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return <main className="auth-shell auth-reset-shell"><section className="auth-card">
-    <div className="auth-brand"><div className="brand-mark"><span>ख</span></div><div><strong>khaata</strong><small>YOUR SHOP, IN GOOD HANDS</small></div></div>
+    <div className="auth-brand"><BrandMark /><div><strong><BrandWord /></strong><small>YOUR SHOP, IN GOOD HANDS</small></div></div>
     <p className="auth-intro">{message}</p>
     {onRetry && <button className="auth-submit" onClick={onRetry}>Try again <ArrowRight size={17} /></button>}
   </section></main>;
@@ -310,11 +314,9 @@ function Workspace({
       <div className="app-shell">
         <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
           <div className="brand">
-            <div className="brand-mark">
-              <span>ख</span>
-            </div>
+            <BrandMark />
             <div>
-              <strong>khaata</strong>
+              <strong><BrandWord /></strong>
               <small>YOUR SHOP, IN GOOD HANDS</small>
             </div>
             <button
@@ -2262,226 +2264,200 @@ function Reports() {
 function VoicePage() {
   const { data, setData, notify } = useStore();
   const navigate = useNavigate();
-  const [text, setText] = useState(""),
-    [messages, setMessages] = useState<
-      { who: "you" | "khaata"; text: string }[]
-    >([
-      {
-        who: "khaata",
-        text: "Namaste! I can help you find stock, check your sales, or open a section. Try asking “How many trousers are left?”",
-      },
-    ]),
-    [listening, setListening] = useState(false),
-    [pending, setPending] = useState<{
-      type: "purchase" | "sale";
-      row: TxDraftLine;
-      key: string;
-    } | null>(null),
-    [busy, setBusy] = useState(false);
-  const Speech =
-    (window as any).SpeechRecognition ||
-    (window as any).webkitSpeechRecognition;
+  type ReviewItem = LedgerItem & { productId?: string };
+  type Prepared = { type: "purchase" | "sale"; items: ReviewItem[]; key: string; transcript: string };
+  const [text, setText] = useState("");
+  const [transcript, setTranscript] = useState("");
+  const [messages, setMessages] = useState<{ who: "you" | "khaata"; text: string }[]>([]);
+  const [listening, setListening] = useState(false);
+  const [pending, setPending] = useState<Prepared | null>(null);
+  const [busy, setBusy] = useState(false);
+  const recognition = useRef<any>(null);
+  const transcriptRef = useRef("");
+  const Speech = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
   const supported = Boolean(Speech);
+  const language = data.settings.language || "en-IN";
+  const labels: Record<string, { prompt: string; button: string; recording: string; hint: string }> = {
+    "en-IN": { prompt: "Say what came in or went out. I’ll write each item into your book.", button: "Ask Khaata · Start speaking", recording: "Listening… tap to finish", hint: "English · Hindi · ಕನ್ನಡ" },
+    "hi-IN": { prompt: "जो सामान आया या बिका, बोलिए। मैं हर चीज़ आपकी बही में लिखूँगा।", button: "खाता से बोलें · रिकॉर्ड शुरू करें", recording: "सुन रहा है… पूरा होने पर दबाएँ", hint: "हिंदी · English · ಕನ್ನಡ" },
+    "kn-IN": { prompt: "ಬಂದ ಅಥವಾ ಮಾರಿದ ವಸ್ತುಗಳನ್ನು ಹೇಳಿ. ನಾನು ನಿಮ್ಮ ಖಾತೆ ಪುಸ್ತಕದಲ್ಲಿ ಬರೆಯುತ್ತೇನೆ.", button: "ಖಾತಾ ಜೊತೆ ಮಾತಾಡಿ · ಆರಂಭಿಸಿ", recording: "ಕೇಳುತ್ತಿದೆ… ಮುಗಿದ ಮೇಲೆ ಒತ್ತಿ", hint: "ಕನ್ನಡ · हिंदी · English" },
+  };
+  const copy = labels[language] ?? labels["en-IN"];
+
+  function prepareLedger(line: string) {
+    const parsed = parseLedgerSpeech(line);
+    if (!parsed.items.length) return false;
+    const items: ReviewItem[] = parsed.items.map((item) => {
+      const product = data.products.find((p) => !p.archived && p.name.toLocaleLowerCase() === item.name.toLocaleLowerCase());
+      const price = item.unitPrice || (product ? (parsed.kind === "sale" ? product.price : product.cost) / 100 : 0);
+      return { ...item, unitPrice: price, category: product?.category || item.category, productId: product?.id };
+    });
+    setTranscript(line);
+    setMessages((current) => [...current, { who: "you", text: line }, { who: "khaata", text: items.length + " item" + (items.length === 1 ? "" : "s") + " sorted into your Khaata book as a " + parsed.kind + ". Check the rows and prices before saving." }]);
+    setPending({ type: parsed.kind, items, key: makeId(), transcript: line });
+    return true;
+  }
+
   function respond(line: string) {
-    setMessages((m) => [...m, { who: "you", text: line }]);
+    if (prepareLedger(line)) return;
+    setMessages((current) => [...current, { who: "you", text: line }]);
     const result = interpret(line, data);
-    setMessages((m) => [...m, { who: "khaata", text: result.message }]);
-    speak(result.message, data.settings.voice);
+    setMessages((current) => [...current, { who: "khaata", text: result.message }]);
+    speak(result.message, data.settings.voice, language);
     if (result.kind === "navigate") navigate(result.path);
-    if (result.kind === "draft")
-      setPending({
-        type: result.type,
-        key: makeId(),
-        row: {
-          productId: result.productId,
-          qty: result.qty,
-          unitPrice: result.unitPrice,
-        },
-      });
-  }
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (text.trim()) {
-      respond(text.trim());
-      setText("");
+    if (result.kind === "draft") {
+      const product = data.products.find((p) => p.id === result.productId);
+      setPending({ type: result.type, key: makeId(), transcript: line, items: [{ name: product?.name || "", quantity: result.qty, unitPrice: result.unitPrice / 100, category: product?.category || "General", productId: result.productId }] });
     }
   }
+
+  function finishRecording() {
+    const words = transcriptRef.current.trim();
+    setTranscript(words);
+    if (!words) return;
+    if (!prepareLedger(words)) {
+      setMessages((current) => [...current, { who: "you", text: words }, { who: "khaata", text: "I heard you, but couldn’t separate that into item rows yet. Add or edit the rows in the book below." }]);
+      setPending({ type: /\b(sold|sell|sale|बेचा|ಮಾರಿದ)\b/i.test(words) ? "sale" : "purchase", items: [], key: makeId(), transcript: words });
+    }
+  }
+
   function start() {
-    if (!Speech) {
-      notify(
-        "Speech recognition is not supported in this browser. You can type to Khaata below.",
-      );
-      return;
-    }
+    if (listening) { recognition.current?.stop(); return; }
+    if (!Speech) { notify("Speech recognition is not supported in this browser. Choose a supported browser, or add ledger rows by typing."); return; }
+    transcriptRef.current = "";
+    setTranscript("");
     const rec = new Speech();
-    rec.lang = data.settings.language || "en-IN";
-    rec.interimResults = false;
+    recognition.current = rec;
+    rec.lang = language;
+    rec.continuous = true;
+    rec.interimResults = true;
     rec.maxAlternatives = 1;
     rec.onstart = () => setListening(true);
-    rec.onend = () => setListening(false);
-    rec.onerror = () => {
-      setListening(false);
-      notify(
-        "I couldn’t hear that clearly. Please try again or type your request.",
-      );
+    rec.onresult = (event: any) => {
+      const heard = Array.from(event.results as ArrayLike<any>).map((result: any) => result[0]?.transcript || "").filter(Boolean).join(" ");
+      transcriptRef.current = heard;
+      setTranscript(heard);
     };
-    rec.onresult = (e: any) => respond(e.results[0][0].transcript);
-    rec.start();
+    rec.onerror = () => notify("The microphone stopped. Check its permission and try again.");
+    rec.onend = () => { setListening(false); recognition.current = null; finishRecording(); };
+    try { rec.start(); } catch { setListening(false); notify("The microphone could not start. Please try again."); }
+  }
+
+  function submit(e: FormEvent) { e.preventDefault(); if (text.trim()) { respond(text.trim()); setText(""); } }
+  function addBlankRow() {
+    setPending((p) => p ? { ...p, items: [...p.items, { name: "", quantity: 1, unitPrice: 0, category: "General" }] } : { type: "purchase", items: [{ name: "", quantity: 1, unitPrice: 0, category: "General" }], key: makeId(), transcript: "" });
+  }
+  function updateRow(index: number, key: keyof ReviewItem, value: string) {
+    setPending((p) => p ? { ...p, items: p.items.map((item, i) => i === index ? { ...item, [key]: key === "quantity" || key === "unitPrice" ? Number(value) : value } : item) } : p);
   }
   function confirm() {
     if (!pending || busy) return;
     setBusy(true);
     try {
-      const next = commitTransaction(
-        data,
-        pending.type,
-        [pending.row],
-        pending.key,
-      );
+      const products = [...data.products];
+      const draft = pending.items.map((item) => {
+        let product = products.find((p) => !p.archived && (p.id === item.productId || p.name.toLocaleLowerCase() === item.name.trim().toLocaleLowerCase()));
+        if (!product && pending.type === "purchase") {
+          const cost = rupeesToPaise(item.unitPrice || 0);
+          product = { id: makeId(), name: item.name.trim(), category: item.category.trim() || guessCategory(item.name), collection: "", description: "Added from voice ledger", size: "", colour: "", qty: 0, cost, price: cost, threshold: 3, archived: false, updatedAt: now() };
+          products.push(product);
+        }
+        if (!product) throw new Error("“" + item.name + "” is not in your stock yet. Record its purchase first, then add the sale.");
+        return { productId: product.id, qty: item.quantity, unitPrice: rupeesToPaise(item.unitPrice) };
+      });
+      if (!draft.length) throw new Error("Add at least one item to your book.");
+      if (pending.items.some((item) => !item.name.trim())) throw new Error("Enter a name for every item.");
+      const withProducts = { ...data, products };
+      const next = commitTransaction(withProducts, pending.type, draft, pending.key);
+      if (next === withProducts) throw new Error("This entry was already saved.");
+      next.transactions[0].note = pending.transcript || "Voice ledger entry";
       setData(next);
-      const msg = `${pending.type === "sale" ? "Sale" : "Purchase"} saved. Stock has been updated.`;
-      setMessages((m) => [...m, { who: "khaata", text: msg }]);
-      speak(msg, data.settings.voice);
+      const saved = draft.length + " item" + (draft.length === 1 ? "" : "s") + " saved in your " + (pending.type === "sale" ? "sales" : "purchases") + " book.";
+      setMessages((current) => [...current, { who: "khaata", text: saved }]);
+      speak(saved, data.settings.voice, language);
       setPending(null);
-    } catch (e) {
-      const msg =
-        e instanceof Error ? e.message : "Could not save that transaction.";
-      setMessages((m) => [...m, { who: "khaata", text: msg }]);
-    } finally {
-      setBusy(false);
-    }
+      notify(saved);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not save this book entry.";
+      setMessages((current) => [...current, { who: "khaata", text: message }]);
+    } finally { setBusy(false); }
   }
-  return (
-    <>
-      <PageHead
-        eyebrow="YOUR SHOP ASSISTANT"
-        title="Ask Khaata"
-        sub="Speak naturally or type what you need. You’ll always review changes before they’re saved."
-      />
-      <div className="voice-layout">
-        <Card className="conversation-card">
-          <div className="conversation-top">
-            <div className="assistant-avatar">
-              <Sparkles size={19} />
-            </div>
-            <div>
-              <strong>Khaata assistant</strong>
-              <span>
-                <i /> Ready when you are
-              </span>
-            </div>
-            <span className="local-tag">PRIVATE TO THIS DEVICE</span>
-          </div>
-          <div className="message-list">
-            {messages.map((m, i) => (
-              <div key={i} className={`message ${m.who}`}>
-                <div className="message-avatar">
-                  {m.who === "you" ? "RK" : <Sparkles size={14} />}
-                </div>
-                <div className="message-bubble">{m.text}</div>
-              </div>
-            ))}
-            {pending && (
-              <div className="confirm-card">
-                <div>
-                  <span className="eyebrow">REVIEW BEFORE SAVING</span>
-                  <strong>
-                    {pending.type === "sale" ? "Sale draft" : "Purchase draft"}
-                  </strong>
-                </div>
-                <span>
-                  {pending.row.qty} ×{" "}
-                  {
-                    data.products.find((p) => p.id === pending.row.productId)
-                      ?.name
-                  }
-                </span>
-                <b>{money(pending.row.qty * pending.row.unitPrice)}</b>
-                <div className="confirm-actions">
-                  <button
-                    onClick={() => setPending(null)}
-                    className="button secondary"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={confirm}
-                    disabled={busy}
-                    className="button primary"
-                  >
-                    <Check size={15} />
-                    {busy ? "Saving…" : "Confirm & save"}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          <form className="chat-compose" onSubmit={submit}>
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Ask about your shop…"
-              aria-label="Type a message"
-            />
-            <button
-              type="button"
-              onClick={start}
-              disabled={listening}
-              className={`mic-button ${listening ? "listening" : ""}`}
-              title={
-                supported ? "Speak to Khaata" : "Speech recognition unavailable"
-              }
-            >
-              <Mic size={19} />
-            </button>
-            <button
-              className="send-button"
-              aria-label="Send message"
-              disabled={!text.trim()}
-            >
-              <ArrowRight size={18} />
-            </button>
-          </form>
-          <p className="voice-caption">
-            {supported
-              ? "Voice works best in a quiet place. Check the words Khaata hears."
-              : "This browser does not support speech recognition. Typing still works."}{" "}
-            Voice recognition availability varies by browser.
-          </p>
-        </Card>
-        <Card className="suggestions-card">
-          <div className="suggestion-spark">
-            <Sparkles size={17} />
-          </div>
-          <h2>A few things to try</h2>
-          <p>
-            Start with a question. I’ll look through your recorded shop
-            activity.
-          </p>
-          {[
-            "How many trousers are left?",
-            "Which products are low on stock?",
-            "How much did I sell today?",
-            "Open inventory",
-          ].map((s) => (
-            <button key={s} className="suggestion" onClick={() => respond(s)}>
-              {s}
-              <ArrowRight size={14} />
-            </button>
-          ))}
-          <div className="voice-privacy">
-            <Volume2 size={15} />
-            <span>
-              Spoken replies are {data.settings.voice ? "on" : "off"} in
-              settings. Your business figures come from your saved shop records.
-            </span>
-          </div>
-        </Card>
-      </div>
-    </>
-  );
-}
 
+  return <>
+    <PageHead eyebrow="YOUR VOICE LEDGER" title="Ask Khaata" sub="Say every item in one go. Khaata sorts the list, and you check the book before it is saved." />
+    <section className="ask-hero">
+      <div className="ask-hero-copy">
+        <span className="ask-kicker"><BookOpen size={16} /> YOUR DIGITAL BAHI</span>
+        <h2>Talk it out.<br /><em>Khaata writes it down.</em></h2>
+        <p>{copy.prompt}</p>
+        <div className="ask-hero-controls">
+          <button className={"ask-record" + (listening ? " is-listening" : "")} onClick={start} aria-pressed={listening}>
+            {listening ? <AudioLines size={24} /> : <Mic size={24} />}
+            <span>{listening ? copy.recording : copy.button}</span>
+          </button>
+          <label className="voice-language">Language
+            <select value={language} onChange={(e) => setData((s) => ({ ...s, settings: { ...s.settings, language: e.target.value } }))}>
+              <option value="en-IN">English</option><option value="hi-IN">हिन्दी · Hindi</option><option value="kn-IN">ಕನ್ನಡ · Kannada</option>
+            </select>
+          </label>
+        </div>
+        <small className="ask-language-hint">{supported ? "Speak in " + copy.hint + ". Tap the button again when you are finished." : "Microphone support depends on your browser; you can still type each entry below."}</small>
+      </div>
+      <div className="book-illustration" aria-hidden="true">
+        <svg viewBox="0 0 360 240">
+          <path d="M23 205h314" stroke="#800020" strokeWidth="3" strokeLinecap="round" />
+          <path d="M54 89h250v101H54z" fill="#C96B45" />
+          <path d="M45 89 180 35l135 54z" fill="#800020" />
+          <path d="M64 96h230" stroke="#F4C430" strokeWidth="6" />
+          <rect x="89" y="110" width="182" height="34" rx="8" fill="#FBF7E8" />
+          <text x="180" y="134" textAnchor="middle" fill="#800020" fontSize="22" fontWeight="800">खाata</text>
+          <path d="M112 149v41m66-41v41m68-41v41" stroke="#F4C430" strokeWidth="6" />
+          <path d="M70 190h220" stroke="#245C3A" strokeWidth="6" strokeLinecap="round" />
+          <path d="M101 185c-1-26 25-38 55-28l24 10v67l-25-12c-21-9-49-6-54 7z" fill="#fffdf3" stroke="#800020" strokeWidth="3" />
+          <path d="M259 185c1-26-25-38-55-28l-24 10v67l25-12c21-9 49-6 54 7z" fill="#fffdf3" stroke="#800020" strokeWidth="3" />
+          <path d="M180 168v67m-64-28 36 8m72-8-36 8" stroke="#C96B45" strokeWidth="2" />
+          <circle cx="37" cy="48" r="14" fill="#F4C430"/><path d="M320 38l7 14 15 2-11 10 3 15-14-8-13 8 2-15-11-10 15-2z" fill="#F7931E" />
+        </svg>
+        <span>खाता · the shopkeeper’s book</span>
+      </div>
+    </section>
+
+    <div className="voice-layout voice-layout-new">
+      <Card className="conversation-card">
+        <div className="conversation-top"><div className="assistant-avatar"><Sparkles size={19} /></div><div><strong>Khaata assistant</strong><span><i /> {listening ? "Listening to your full list" : "Your entries are reviewed before saving"}</span></div><span className="local-tag">YOUR OWN RECORDS</span></div>
+        {transcript && <div className="heard-words"><strong>Words heard</strong><p>{transcript}</p></div>}
+        <div className="message-list">
+          {!messages.length && <div className="empty-ledger-note"><BookOpen size={26} /><strong>Your book starts with you</strong><span>No sample shop or example transactions are loaded. Add your first items by speaking or typing.</span></div>}
+          {messages.map((m, i) => <div key={i} className={"message " + m.who}><div className="message-avatar">{m.who === "you" ? "YOU" : <Sparkles size={14} />}</div><div className="message-bubble">{m.text}</div></div>)}
+          {pending && <section className="ledger-review">
+            <header><div><span className="eyebrow">CHECK BEFORE SAVING</span><h3>Your {pending.type === "sale" ? "Sales" : "Purchases"} book</h3></div><label>Entry type<select value={pending.type} onChange={(e) => setPending((p) => p ? { ...p, type: e.target.value as "sale" | "purchase" } : p)}><option value="purchase">Stock in · Purchase</option><option value="sale">Stock out · Sale</option></select></label></header>
+            <div className="ledger-paper"><div className="ledger-columns"><span>ITEM / वस्तु</span><span>CATEGORY</span><span>QTY</span><span>₹ EACH</span><span>AMOUNT</span></div>
+              {pending.items.map((item, index) => <div className="ledger-row" key={index}>
+                <input aria-label={"Item " + (index + 1)} value={item.name} placeholder="Item name" onChange={(e) => updateRow(index, "name", e.target.value)} />
+                <input aria-label={"Category " + (index + 1)} value={item.category} list="khaata-categories" onChange={(e) => updateRow(index, "category", e.target.value)} />
+                <input aria-label={"Quantity " + (index + 1)} type="number" min="1" step="1" value={item.quantity} onChange={(e) => updateRow(index, "quantity", e.target.value)} />
+                <input aria-label={"Unit price " + (index + 1)} type="number" min="0" step="0.01" value={item.unitPrice} onChange={(e) => updateRow(index, "unitPrice", e.target.value)} />
+                <strong>{money(rupeesToPaise(item.quantity * item.unitPrice))}</strong>
+              </div>)}
+              <datalist id="khaata-categories">{["Groceries", "Dairy", "Clothing", "Household", "Stationery", "General"].map((category) => <option key={category} value={category} />)}</datalist>
+              {!pending.items.length && <p className="ledger-empty-row">I kept your spoken words. Add rows here or type each item to make a book entry.</p>}
+              <button className="ledger-add-row" onClick={addBlankRow}><Plus size={16} /> Add another item</button>
+              <div className="ledger-total"><span>BOOK TOTAL · {pending.items.length} ITEMS</span><strong>{money(rupeesToPaise(pending.items.reduce((n, item) => n + item.quantity * item.unitPrice, 0)))}</strong></div>
+            </div>
+            <div className="ledger-actions"><button className="button secondary" onClick={() => setPending(null)}>Discard</button><button className="button primary" onClick={confirm} disabled={busy || !pending.items.length}><Check size={17} />{busy ? "Saving…" : "Write in my Khaata"}</button></div>
+          </section>}
+        </div>
+        <form className="chat-compose" onSubmit={submit}><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Or type: bought 2 rice at 50 each, 3 oil at 120 each" aria-label="Type a shop ledger entry" /><button type="button" className="compose-voice" onClick={start} aria-label="Start voice entry"><Mic size={21} /></button><button className="send-button" aria-label="Add typed entry" disabled={!text.trim()}><ArrowRight size={20} /></button></form>
+        <p className="voice-caption">Your speech is transcribed by the browser and kept in your Khaata records only when you choose to save it.</p>
+      </Card>
+      <Card className="suggestions-card"><div className="suggestion-spark"><BookOpen size={19} /></div><h2>Write it like your bahi</h2><p>Say the type of entry, then as many item names, quantities and prices as you need. You can edit the categorized rows first.</p>
+        {["Bought 2 rice at ₹50 each, 3 oil at ₹120 each", "Sold 2 soap at ₹35 each and 1 milk at ₹30", "खरीदा 2 rice at 50 each", "2 ಅಕ್ಕಿ at 50 each"].map((example) => <button key={example} className="suggestion" onClick={() => { setText(example); }}><span>{example}</span><ArrowRight size={15} /></button>)}
+        <button className="new-book-button" onClick={() => { setPending({ type: "purchase", items: [], key: makeId(), transcript: "" }); }}><Plus size={18} /> Start a book entry</button>
+        <div className="voice-privacy"><Volume2 size={16} /><span>Speak in English, Hindi or Kannada. Each line is grouped by category and saved only after you confirm.</span></div>
+      </Card>
+    </div>
+  </>;
+}
 function Settings({ onClear, storageMode, onSignOut }: { onClear: () => void; storageMode: "local" | "cloud"; onSignOut?: () => void }) {
   const { data, setData, notify } = useStore();
   const [name, setName] = useState(data.settings.storeName),
@@ -2542,15 +2518,12 @@ function Settings({ onClear, storageMode, onSignOut }: { onClear: () => void; st
                 <option value="hi-IN">
                   Hindi (India) — browser support may vary
                 </option>
-                <option value="ur-PK">Urdu — browser support may vary</option>
                 <option value="kn-IN">
                   Kannada (India) — browser support may vary
                 </option>
               </select>
-              <small className="field-help">
-                Recognition quality depends on your browser and device. Khaata’s
-                command interpretation currently supports a limited set of
-                English phrases.
+                <small className="field-help">
+                Recognition quality depends on your browser and device. English, Hindi and Kannada are available for voice entries.
               </small>
             </label>
             <div className="toggle-row">
@@ -2574,16 +2547,6 @@ function Settings({ onClear, storageMode, onSignOut }: { onClear: () => void; st
           </div>
           <div className="settings-actions">
             <Button icon={<Check size={16} />}>Save settings</Button>
-            <Button
-              kind="secondary"
-              onClick={() => {
-                setData(makeDemo());
-                setName("Rani’s Clothing Store");
-                notify("Sample store restored.");
-              }}
-            >
-              Load sample store
-            </Button>
             <Button kind="quiet" onClick={onClear}>
               {storageMode === "cloud" ? "Clear shop records" : "Clear local records"}
             </Button>
