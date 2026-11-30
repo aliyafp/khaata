@@ -24,8 +24,34 @@ const amount = (raw: string) => {
   return numberWords[raw.toLocaleLowerCase()] ?? 0;
 };
 
-export function guessCategory(name: string) {
+export function guessCategory(name: string, businessType: string = "general") {
   const n = name.toLocaleLowerCase();
+  if (businessType === "clothing") {
+    if (/saree|sari|साड़ी|ಸೀರೆ/.test(n)) return "Sarees";
+    if (/kurta|kurti|dupatta|ethnic|ಕುರ್ತಾ|ದುಪಟ್ಟಾ/.test(n)) return "Ethnic wear";
+    if (/shirt|t.shirt|top|blouse|ಸೀರೆ|ಶರ್ಟ್/.test(n)) return "Tops & shirts";
+    if (/trouser|pant|jeans|shorts|ಜೀನ್ಸ್|ಪ್ಯಾಂಟ್/.test(n)) return "Bottoms";
+    if (/fabric|cloth|ಬಟ್ಟೆ/.test(n)) return "Fabrics";
+    return "Clothing · General";
+  }
+  if (businessType === "footwear") {
+    if (/sandal|ಸ್ಯಾಂಡಲ್/.test(n)) return "Sandals";
+    if (/slipper|flip.flop|ಚಪ್ಪಲಿ/.test(n)) return "Slippers";
+    if (/boot|ಬೂಟ್/.test(n)) return "Boots";
+    if (/heel|ಹೀಲ್ಸ್/.test(n)) return "Heels";
+    if (/shoe|sneaker|trainer|ಶೂ/.test(n)) return "Shoes";
+    return "Footwear · General";
+  }
+  if (businessType === "kirana") {
+    if (/milk|curd|yogurt|paneer|ಹಾಲು|ಮೊಸರು|दूध|दही|पनीर/.test(n)) return "Dairy";
+    if (/fruit|vegetable|sabzi|phal|tomato|potato|onion|ತರಕಾರಿ|ಹಣ್ಣು|ಚावल|चावल|दाल/.test(n)) return "Fresh produce";
+    if (/rice|dal|atta|flour|sugar|oil|spice|ಅಕ್ಕಿ|ಬೇಳೆ|ಮಸಾಲೆ|आटा|तेल|चीनी/.test(n)) return "Staples & grains";
+    if (/soap|detergent|clean|ಸಾಬೂನು|साबुन/.test(n)) return "Household";
+    if (/shampoo|toothpaste|sanitary|ಸೌಂದರ್ಯ|शैम्पू/.test(n)) return "Personal care";
+    if (/biscuit|snack|chips|chocolate|ಬಿಸ್ಕತ್ತು|ಬಿಸ್ಕತ್ತು|ನಮ್ಕೀನ್/.test(n)) return "Snacks";
+    if (/juice|water|drink|beverage|ಜ್ಯೂಸ್|ಪಾನೀಯ/.test(n)) return "Beverages";
+    return "Kirana · General";
+  }
   if (/चावल|दाल|आटा|तेल|चीनी|सब्जी|सब्ज़ी|फल/.test(n)) return "Groceries";
   if (/दूध|दही|पनीर/.test(n)) return "Dairy";
   if (/कपड़ा|कपड़े|साड़ी/.test(n)) return "Clothing";
