@@ -117,7 +117,13 @@ const pageTitles: Record<string, string> = {
 };
 
 export default function App() {
-  return supabase ? <SupabaseRoot /> : <Workspace />;
+  return supabase ? <SupabaseRoot /> : <LocalAuthRoot />;
+}
+
+function LocalAuthRoot() {
+  const [entered, setEntered] = useState(false);
+  if (entered) return <Workspace />;
+  return <AuthScreen localOnly onLocalContinue={() => setEntered(true)} />;
 }
 
 function SupabaseRoot() {
