@@ -131,6 +131,11 @@ body {
 .button { font-size: 15px; min-height: 43px; }
 .auth-brand .brand-word { color: #800020; }
 .auth-art { background-color: #800020; }
+.auth-local-access { background: #fff0d1; border: 1px solid #efd28e; border-radius: 12px; display: grid; gap: 12px; margin-top: 18px; padding: 15px; }
+.auth-local-access > div { display: grid; gap: 4px; }
+.auth-local-access strong { color: #800020; font-size: 15px; }
+.auth-local-access span { color: #625440; font-size: 13px; line-height: 1.45; }
+.auth-local-access button { align-items: center; background: #245c3a; border: 0; border-radius: 8px; color: white; cursor: pointer; display: flex; font-size: 15px; font-weight: 800; gap: 8px; justify-content: center; min-height: 46px; }
 .auth-art::after { content: ""; }
 
 @media (max-width: 850px) {
