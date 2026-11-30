@@ -79,113 +79,69 @@ export const emptyState: State = {
   sampleData: false,
 };
 
-export function makeDemo(): State {
+export function makeDemo(businessType?: BusinessType): State {
+  const type: BusinessType = businessType || "clothing";
   const at = now();
-  const products: Product[] = [
-    {
-      id: "demo-suit",
-      name: "Everyday suit",
-      category: "Suits",
-      collection: "Festive 2026",
-      description: "Classic two-piece suit",
-      size: "M",
-      colour: "Navy",
-      qty: 20,
-      cost: 80000,
-      price: 145000,
-      threshold: 4,
-      archived: false,
-      updatedAt: at,
-    },
-    {
-      id: "demo-trouser",
-      name: "Cotton trousers",
-      category: "Trousers",
-      collection: "Everyday",
-      description: "Straight-fit cotton",
-      size: "32",
-      colour: "Blue",
-      qty: 13,
-      cost: 45000,
-      price: 60000,
-      threshold: 5,
-      archived: false,
-      updatedAt: at,
-    },
-    {
-      id: "demo-top",
-      name: "Printed top",
-      category: "Tops",
-      collection: "Summer 2026",
-      description: "Light printed cotton",
-      size: "M",
-      colour: "Coral",
-      qty: 9,
-      cost: 30000,
-      price: 50000,
-      threshold: 4,
-      archived: false,
-      updatedAt: at,
-    },
-  ];
+  const catalogue: Record<string, Array<{ id: string; name: string; category: string; collection: string; description: string; size: string; colour: string; cost: number; price: number; threshold: number; bought: number; sold: number }>> = {
+    clothing: [
+      { id: "demo-suit", name: "Everyday suit", category: "Suits", collection: "Festive 2026", description: "Classic two-piece suit", size: "M", colour: "Navy", cost: 80000, price: 145000, threshold: 4, bought: 20, sold: 0 },
+      { id: "demo-trouser", name: "Cotton trousers", category: "Trousers", collection: "Everyday", description: "Straight-fit cotton", size: "32", colour: "Blue", cost: 45000, price: 60000, threshold: 5, bought: 15, sold: 2 },
+      { id: "demo-top", name: "Printed top", category: "Tops", collection: "Summer 2026", description: "Light printed cotton", size: "M", colour: "Coral", cost: 30000, price: 50000, threshold: 4, bought: 10, sold: 1 },
+    ],
+    kirana: [
+      { id: "demo-rice", name: "Basmati rice", category: "Staples & grains", collection: "India Gate", description: "Premium 5 kg bag", size: "5 kg", colour: "", cost: 55000, price: 75000, threshold: 5, bought: 30, sold: 2 },
+      { id: "demo-oil", name: "Sunflower oil", category: "Staples & grains", collection: "Fortune", description: "1 litre pouch", size: "1 L", colour: "", cost: 11000, price: 14500, threshold: 4, bought: 20, sold: 0 },
+      { id: "demo-milk", name: "Fresh milk", category: "Dairy", collection: "Local dairy", description: "Full cream", size: "1 L", colour: "", cost: 5000, price: 6500, threshold: 3, bought: 15, sold: 1 },
+    ],
+    footwear: [
+      { id: "demo-sneaker", name: "Everyday sneakers", category: "Shoes", collection: "Street", description: "Casual lace-up", size: "UK 8", colour: "White", cost: 75000, price: 129000, threshold: 4, bought: 20, sold: 2 },
+      { id: "demo-sandal", name: "Leather sandals", category: "Sandals", collection: "Classic", description: "Comfort sole", size: "UK 7", colour: "Tan", cost: 42000, price: 75000, threshold: 3, bought: 15, sold: 1 },
+      { id: "demo-slipper", name: "Daily slippers", category: "Slippers", collection: "Everyday", description: "Lightweight pair", size: "UK 9", colour: "Blue", cost: 18000, price: 32000, threshold: 5, bought: 12, sold: 0 },
+    ],
+    general: [
+      { id: "demo-notebook", name: "Ruled notebook", category: "Stationery", collection: "Classmate", description: "Long notebook", size: "200 pages", colour: "Blue", cost: 2500, price: 4000, threshold: 8, bought: 30, sold: 2 },
+      { id: "demo-bottle", name: "Water bottle", category: "Household", collection: "Milton", description: "Reusable bottle", size: "1 L", colour: "Red", cost: 18000, price: 28000, threshold: 4, bought: 15, sold: 1 },
+      { id: "demo-pen", name: "Blue ball pen", category: "Stationery", collection: "Cello", description: "Smooth writing", size: "1 piece", colour: "Blue", cost: 800, price: 1500, threshold: 10, bought: 40, sold: 0 },
+    ],
+  };
+  const rows = catalogue[type] ?? catalogue.general;
+  const products: Product[] = rows.map((p) => ({
+    id: p.id, name: p.name, category: p.category, collection: p.collection,
+    description: p.description, size: p.size, colour: p.colour,
+    qty: p.bought - p.sold, cost: p.cost, price: p.price,
+    threshold: p.threshold, archived: false, updatedAt: at,
+  }));
+  const purchaseLines: Line[] = rows.map((p) => ({
+    productId: p.id, productName: p.name, size: p.size, colour: p.colour,
+    qty: p.bought, unitPrice: p.cost, unitCost: p.cost, total: p.cost * p.bought,
+  }));
+  const saleLines: Line[] = rows.filter((p) => p.sold > 0).map((p) => ({
+    productId: p.id, productName: p.name, size: p.size, colour: p.colour,
+    qty: p.sold, unitPrice: p.price, unitCost: p.cost, total: p.price * p.sold,
+  }));
   const purchase: Tx = {
-    id: "demo-purchase",
-    type: "purchase",
-    status: "completed",
-    createdAt: at,
-    total: 2575000,
-    idempotencyKey: "demo-purchase",
-    note: "Sample opening stock",
-    lines: products.map((p, i) => ({
-      productId: p.id,
-      productName: p.name,
-      size: p.size,
-      colour: p.colour,
-      qty: [20, 15, 10][i],
-      unitPrice: p.cost,
-      unitCost: p.cost,
-      total: p.cost * [20, 15, 10][i],
-    })),
+    id: "demo-purchase", type: "purchase", status: "completed", createdAt: at,
+    total: purchaseLines.reduce((n, l) => n + l.total, 0), lines: purchaseLines,
+    idempotencyKey: "demo-purchase", note: "Sample opening stock",
   };
   const sale: Tx = {
-    id: "demo-sale",
-    type: "sale",
-    status: "completed",
-    createdAt: at,
-    total: 170000,
-    idempotencyKey: "demo-sale",
-    note: "Sample sale",
-    lines: [
-      {
-        productId: products[1].id,
-        productName: products[1].name,
-        size: "32",
-        colour: "Blue",
-        qty: 2,
-        unitPrice: 60000,
-        unitCost: 45000,
-        total: 120000,
-      },
-      {
-        productId: products[2].id,
-        productName: products[2].name,
-        size: "M",
-        colour: "Coral",
-        qty: 1,
-        unitPrice: 50000,
-        unitCost: 30000,
-        total: 50000,
-      },
-    ],
+    id: "demo-sale", type: "sale", status: "completed", createdAt: at,
+    total: saleLines.reduce((n, l) => n + l.total, 0), lines: saleLines,
+    idempotencyKey: "demo-sale", note: "Sample sale",
+  };
+  const storeNames: Record<string, string> = {
+    clothing: "Rani’s Clothing Store",
+    kirana: "Sharma Kirana Store",
+    footwear: "Step By Step Footwear",
+    general: "Neighbourhood Shop",
   };
   return {
     products,
     transactions: [sale, purchase],
-    settings: { ...emptyState.settings, storeName: "Rani’s Clothing Store" },
+    settings: { ...emptyState.settings, storeName: storeNames[type] || storeNames.general, businessType: type },
     sampleData: true,
   };
 }
-
 export function summary(
   state: State,
   from = new Date(new Date().setHours(0, 0, 0, 0)),
