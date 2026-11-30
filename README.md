@@ -2,7 +2,7 @@
 
 **Live demo:** https://khaata-retail-register.embarko.app
 
-A voice-first shop register for small Indian retailers. New shops start with an empty book so owners can enter their own stock, purchases and sales. Without Supabase settings, entries save in the current browser. With Supabase configured, Khaata provides email sign-up/sign-in, shop onboarding and per-shop cloud sync.
+A voice-first shop register for small Indian retailers. New shops start with an empty book so owners can enter their own stock, purchases and sales. Choose Kirana, Clothing, Footwear or General during setup to tailor categories and product details. Without Supabase settings, entries save in the current browser. With Supabase configured, Khaata provides email sign-up/sign-in, shop onboarding and per-shop cloud sync.
 
 ## What works in the local demo
 
@@ -35,7 +35,7 @@ For a Docker build connected to Supabase, copy `.env.example` to `.env` (Compose
 
 ## Connect Supabase
 
-1. Create a Supabase project and run both SQL migrations in order from `supabase/migrations/` in the Supabase SQL Editor.
+1. Create a Supabase project and run all three SQL migrations in filename order from `supabase/migrations/` in the Supabase SQL Editor. Migration 003 adds shop-type onboarding; if the first two were run already, apply only migration 003.
 2. In Supabase Auth settings, enable email/password sign-in and add the app URLs to the allowed redirect URLs. For local development, add `http://localhost:5173/**`; add your hosted app URL (including `/reset-password`) for password resets.
 3. Copy `.env.example` to `.env.local` and fill in the project URL and the browser-safe anon/publishable key from the Supabase project API settings.
 4. Run `npm run dev`. With valid settings, Khaata opens the sign-in screen. Without them, it opens the local demo.
@@ -52,6 +52,8 @@ Wispr Flow investigation: its official help describes desktop/mobile dictation w
 
 - Local browser storage is not a secure multi-user database; do not use it for real shop records across devices.
 - Store data currently syncs as a revision-checked JSON snapshot under Supabase row-level security. The normalized product and transaction tables in the first migration are not yet used by the frontend, and inviting staff is not implemented.
+- With Supabase configured, the signed-in user's shop records are restored from the shop's cloud snapshot on later visits. Without Supabase, records only persist in the same browser and device; local mode does not provide account login or cross-device sync.
+- Shop type is selected during setup and can be changed in Settings. It tailors voice category suggestions and product size/pack fields; suggestions remain editable.
 - Local browser records are not automatically migrated to Supabase. The cloud flow starts with a blank shop.
 - Voice recognition, item splitting and category suggestions run in the browser and are heuristic. They are not a substitute for checking the written book entry.
 - Product detail edits and archive are supported. Returns link back to the sale, cap the returned quantity, and let the user choose whether to add the item back to sellable stock. Full transaction corrections, a dedicated variant matrix, supplier records and return references in Supabase remain unimplemented. Do not treat this build as production-ready bookkeeping.
