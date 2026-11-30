@@ -11,6 +11,7 @@ A voice-first shop register for small Indian retailers. New shops start with an 
 - Integer-paise money storage, weighted-average purchase cost and sale-time cost capture.
 - Sale stock checks and a single-write local transaction update.
 - Empty first-run workspace with no sample products or transactions; older sample data is cleared when the workspace opens.
+- **Try sample data** in the top bar temporarily switches to business-type-specific demo records for a presentation. Edits in demo mode are temporary; turn it off to return to the saved shop records.
 - Large voice recording control for continuous spoken lists, a reviewable book-page entry, item/category/quantity/price editing, and multi-item purchase or sale saving.
 - English, Hindi and Kannada browser speech recognition choices. Browser availability and recognition quality vary. Item parsing is best with clear phrases such as “bought 2 rice at 50 each, 3 oil at 120 each”; ambiguous entries remain editable before saving.
 
