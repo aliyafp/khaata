@@ -35,8 +35,10 @@ export type Tx = {
   restock?: boolean;
   idempotencyKey: string;
 };
+export type BusinessType = "kirana" | "clothing" | "footwear" | "general" | "";
 export type Settings = {
   storeName: string;
+  businessType: BusinessType;
   currency: string;
   language: string;
   voice: boolean;
@@ -69,6 +71,7 @@ export const emptyState: State = {
   transactions: [],
   settings: {
     storeName: "My shop",
+    businessType: "",
     currency: "INR",
     language: "en-IN",
     voice: true,
