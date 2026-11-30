@@ -3,7 +3,7 @@ import { ArrowRight, KeyRound, Store, UserRound } from "lucide-react";
 import { supabase } from "./supabase";
 import { BrandMark, BrandWord } from "./Brand";
 
-export function AuthScreen() {
+export function AuthScreen({ localOnly = false, onLocalContinue }: { localOnly?: boolean; onLocalContinue?: () => void }) {
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -17,7 +17,7 @@ export function AuthScreen() {
     setError("");
     setMessage("");
     try {
-      if (!supabase) throw new Error("Supabase is not configured.");
+      if (!supabase) throw new Error("Cloud login is not connected yet. Continue on this device, or connect Supabase to enable email sign-in.");
       if (mode === "forgot") {
         const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: `${window.location.origin}/reset-password`,
@@ -66,7 +66,11 @@ export function AuthScreen() {
           {mode === "signin" && <button onClick={() => { setMode("forgot"); setMessage(""); setError(""); }}>Forgot password?</button>}
           {mode === "forgot" ? <button onClick={() => { setMode("signin"); setMessage(""); setError(""); }}>Back to sign in</button> : <button onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setMessage(""); setError(""); }}>{mode === "signin" ? "New to Khaata? Create an account" : "Already have an account? Sign in"}</button>}
         </div>
-        <div className="auth-footnote"><KeyRound size={14} /> Your shop data is available only to signed-in store members.</div>
+        {localOnly && <div className="auth-local-access">
+          <div><strong>Cloud login isn’t connected yet</strong><span>Your entries can still be saved in this browser on this device.</span></div>
+          <button type="button" onClick={onLocalContinue}>Continue on this device <ArrowRight size={16} /></button>
+        </div>}
+        <div className="auth-footnote"><KeyRound size={14} /> {localOnly ? "Local entries stay in this browser. Connect Supabase to enable private account sign-in and cloud sync." : "Your shop data is available only to signed-in store members."}</div>
       </section>
       <aside className="auth-art" aria-label="Khaata shop management">
         <span className="art-sun" />
