@@ -2,7 +2,7 @@
 
 **Live demo:** https://khaata-retail-register.embarko.app
 
-A voice-friendly shop register for small retailers. This first implementation is a local demonstration: records persist in the current browser using `localStorage`. No Supabase project is connected and no account, cloud backup or multi-device sync is active.
+A voice-friendly shop register for small retailers. Without Supabase environment settings, the app opens in local demo mode and saves records in the current browser. With Supabase configured, it provides email sign-up/sign-in, shop onboarding and per-shop cloud sync.
 
 ## What works in the local demo
 
@@ -30,7 +30,16 @@ docker compose up --build
 
 Open [http://localhost:3000](http://localhost:3000). The Compose file builds the production app and serves it on port 3000. No `.env` file or secret keys are needed to start the local demo. To stop it, press `Ctrl+C` and run `docker compose down` in another terminal.
 
-The current environment did not have a connected Supabase account. To prepare the hosted database, create a Supabase project, apply `supabase/migrations/202611300001_initial_schema.sql`, and configure authentication and store onboarding. `.env.example` lists the frontend configuration names; never put a service-role key in a browser app.
+For a Docker build connected to Supabase, copy `.env.example` to `.env` (Compose reads `.env` for build arguments), fill the two browser-safe values, then run `docker compose up --build`. `.env` is ignored by Git.
+
+## Connect Supabase
+
+1. Create a Supabase project and run both SQL migrations in order from `supabase/migrations/` in the Supabase SQL Editor.
+2. In Supabase Auth settings, enable email/password sign-in and add the app URLs to the allowed redirect URLs. For local development, add `http://localhost:5173/**`; add your hosted app URL (including `/reset-password`) for password resets.
+3. Copy `.env.example` to `.env.local` and fill in the project URL and the browser-safe anon/publishable key from the Supabase project API settings.
+4. Run `npm run dev`. With valid settings, Khaata opens the sign-in screen. Without them, it opens the local demo.
+
+Never put a Supabase service-role key in frontend code or a public repository. Existing local browser records are not automatically copied into a new cloud shop.
 
 ## Voice and Wispr Flow
 
@@ -41,7 +50,8 @@ Wispr Flow investigation: its official help describes desktop/mobile dictation w
 ## Known limits
 
 - Local browser storage is not a secure multi-user database; do not use it for real shop records across devices.
-- Supabase SQL foundation is included, but sign-in, tenant onboarding, data migration/sync, cloud repository wiring and hosted end-to-end checks are not implemented.
+- Store data currently syncs as a revision-checked JSON snapshot under Supabase row-level security. The normalized product and transaction tables in the first migration are not yet used by the frontend, and inviting staff is not implemented.
+- Local browser records are not automatically migrated to Supabase. The cloud flow starts with a blank shop.
 - The initial screen loads a labelled sample store for quick evaluation. Clearing it starts a blank local store.
 - Product detail edits and archive are supported. Returns link back to the sale, cap the returned quantity, and let the user choose whether to add the item back to sellable stock. Full transaction corrections, a dedicated variant matrix, supplier records and return references in Supabase remain unimplemented. Do not treat this build as production-ready bookkeeping.
 - Sample opening inventory is demonstration data. When creating a real product, add stock through a recorded purchase.

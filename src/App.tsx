@@ -1,6 +1,8 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type FormEvent,
@@ -27,6 +29,7 @@ import {
   CreditCard,
   Headphones,
   LayoutDashboard,
+  LogOut,
   Menu,
   Mic,
   Package,
@@ -65,6 +68,15 @@ import {
 } from "./domain";
 import { loadState, resetState } from "./persist";
 import { interpret, speak } from "./voice";
+import { supabase } from "./supabase";
+import { AuthScreen, ResetPasswordScreen, StoreSetupScreen } from "./Auth";
+import {
+  createStore,
+  getMyStores,
+  loadStoreState,
+  saveStoreState,
+  type CloudStore,
+} from "./cloud";
 
 type StoreApi = {
   data: State;
@@ -72,6 +84,7 @@ type StoreApi = {
   notify: (s: string) => void;
   openProduct: () => void;
   openTransaction: (kind: "purchase" | "sale" | "return") => void;
+  storageMode: "local" | "cloud";
 };
 import { createContext, useContext } from "react";
 const Store = createContext<StoreApi | null>(null);
@@ -100,7 +113,138 @@ const pageTitles: Record<string, string> = {
 };
 
 export default function App() {
+  return supabase ? <SupabaseRoot /> : <Workspace />;
+}
+
+function SupabaseRoot() {
+  const client = supabase!;
+  const [session, setSession] = useState<Awaited<ReturnType<typeof client.auth.getSession>>["data"]["session"]>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [stores, setStores] = useState<CloudStore[]>([]);
+  const [storesLoading, setStoresLoading] = useState(false);
+  const [storeError, setStoreError] = useState("");
+  const [creatingStore, setCreatingStore] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setAuthLoading(false);
+    });
+    void client.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) setStoreError(error.message);
+      setSession(data.session);
+      setAuthLoading(false);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [client]);
+
+  const refreshStores = useCallback(async () => {
+    setStoresLoading(true);
+    setStoreError("");
+    try {
+      setStores(await getMyStores());
+    } catch (error) {
+      setStoreError(error instanceof Error ? error.message : "Could not load your shops.");
+    } finally {
+      setStoresLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (session?.user.id) void refreshStores();
+    else setStores([]);
+  }, [session?.user.id, refreshStores]);
+
+  if (authLoading) return <StartupScreen message="Checking your account…" />;
+  if (window.location.pathname === "/reset-password" && session) return <ResetPasswordScreen />;
+  if (!session) return <AuthScreen />;
+  if (storesLoading) return <StartupScreen message="Loading your shop…" />;
+  if (storeError && !stores.length) return <StartupScreen message={storeError} onRetry={refreshStores} />;
+  if (!stores.length) {
+    return <StoreSetupScreen busy={creatingStore} error={storeError} onCreate={async (name) => {
+      setCreatingStore(true);
+      setStoreError("");
+      try {
+        await createStore(name);
+        await refreshStores();
+      } catch (error) {
+        setStoreError(error instanceof Error ? error.message : "Could not create your shop.");
+      } finally {
+        setCreatingStore(false);
+      }
+    }} />;
+  }
+  return <CloudWorkspace key={stores[0].store_id} store={stores[0]} email={session.user.email ?? ""} onSignOut={() => client.auth.signOut()} />;
+}
+
+function StartupScreen({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return <main className="auth-shell auth-reset-shell"><section className="auth-card">
+    <div className="auth-brand"><div className="brand-mark"><span>ख</span></div><div><strong>khaata</strong><small>YOUR SHOP, IN GOOD HANDS</small></div></div>
+    <p className="auth-intro">{message}</p>
+    {onRetry && <button className="auth-submit" onClick={onRetry}>Try again <ArrowRight size={17} /></button>}
+  </section></main>;
+}
+
+function CloudWorkspace({ store, email, onSignOut }: { store: CloudStore; email: string; onSignOut: () => void }) {
+  const [initialData, setInitialData] = useState<State | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const revisionRef = useRef(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    let active = true;
+    void loadStoreState(store.store_id).then((loaded) => {
+      if (!active) return;
+      revisionRef.current = loaded.revision;
+      setRevision(loaded.revision);
+      setInitialData(loaded.state);
+    }).catch((loadError) => {
+      if (active) setError(loadError instanceof Error ? loadError.message : "Could not load cloud records.");
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [store.store_id]);
+
+  const persist = useCallback((state: State) => {
+    const task = queue.current.catch(() => undefined).then(async () => {
+      const nextRevision = await saveStoreState(store.store_id, state, revisionRef.current);
+      revisionRef.current = nextRevision;
+      setRevision(nextRevision);
+    });
+    queue.current = task;
+    return task;
+  }, [store.store_id]);
+
+  if (loading) return <StartupScreen message="Loading your shop records…" />;
+  if (error || !initialData) return <StartupScreen message={error || "Could not load your shop records."} onRetry={() => window.location.reload()} />;
+  return <Workspace key={store.store_id} initialData={initialData} storageMode="cloud" storageLabel={`Cloud sync · v${revision}`} onDataChange={persist} userEmail={email} onSignOut={onSignOut} />;
+}
+
+function Workspace({
+  initialData,
+  storageMode = "local",
+  storageLabel,
+  onDataChange,
+  onPersistenceError,
+  userEmail,
+  onSignOut,
+}: {
+  initialData?: State;
+  storageMode?: "local" | "cloud";
+  storageLabel?: string;
+  onDataChange?: (state: State) => Promise<void>;
+  onPersistenceError?: (message: string) => void;
+  userEmail?: string;
+  onSignOut?: () => void;
+}) {
   const [initial] = useState(() => {
+    if (initialData) return { data: initialData, error: "" };
     try {
       return { data: loadState(), error: "" };
     } catch (e) {
@@ -122,12 +266,20 @@ export default function App() {
     [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => {
     if (bootError) return;
+    if (onDataChange) {
+      void onDataChange(data).catch((error) => {
+        const message = error instanceof Error ? error.message : "Cloud save failed.";
+        onPersistenceError?.(message);
+        setToast(`Could not sync: ${message}`);
+      });
+      return;
+    }
     try {
       localStorage.setItem("khaata.local.v1", JSON.stringify(data));
     } catch {
       setToast("Could not save on this device. Check browser storage space.");
     }
-  }, [data, bootError]);
+  }, [data, bootError, onDataChange, onPersistenceError]);
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -142,12 +294,16 @@ export default function App() {
     setToast(message);
     window.setTimeout(() => setToast(""), 3300);
   };
+  const clearedWorkspace = () => storageMode === "cloud"
+    ? { ...emptyState, settings: { ...emptyState.settings, storeName: data.settings.storeName } }
+    : resetState();
   const api: StoreApi = {
     data,
     setData,
     notify,
     openProduct: () => setModal("product"),
     openTransaction: (kind) => setModal(kind),
+    storageMode,
   };
   return (
     <Store.Provider value={api}>
@@ -235,7 +391,7 @@ export default function App() {
               <div className="profile-avatar">RK</div>
               <div>
                 <strong>Shop owner</strong>
-                <small>Local workspace</small>
+                <small>{userEmail || "Local workspace"}</small>
               </div>
             </div>
           </div>
@@ -263,7 +419,7 @@ export default function App() {
             </div>
             <div className="top-actions">
               <div className="live-mode">
-                <i /> Saved on this device
+                <i /> {storageLabel ?? "Saved on this device"}
               </div>
               <Link className="help-top" to="/voice">
                 <Headphones size={17} />
@@ -281,9 +437,9 @@ export default function App() {
               <Sparkles size={15} />
               <span>
                 <strong>Sample store</strong> — example transactions are
-                labelled and stored only in this browser.
+                labelled and stored {storageMode === "cloud" ? "in your shop account" : "only in this browser"}.
               </span>
-              <button onClick={() => setData(resetState())}>
+              <button onClick={() => setData(clearedWorkspace())}>
                 Clear sample data <X size={14} />
               </button>
             </div>
@@ -322,7 +478,7 @@ export default function App() {
               <Route path="/voice" element={<VoicePage />} />
               <Route
                 path="/settings"
-                element={<Settings onClear={() => setClearConfirm(true)} />}
+                element={<Settings onClear={() => setClearConfirm(true)} storageMode={storageMode} onSignOut={onSignOut} />}
               />
               <Route path="*" element={<Dashboard />} />
             </Routes>
@@ -366,8 +522,8 @@ export default function App() {
           <Dialog onClose={() => setClearConfirm(false)}>
             <div className="modal-head">
               <div>
-                <span className="eyebrow">LOCAL RECORDS</span>
-                <h2>Clear this browser’s records?</h2>
+                <span className="eyebrow">SHOP RECORDS</span>
+                <h2>Clear this shop’s records?</h2>
               </div>
               <button
                 className="icon-btn"
@@ -379,8 +535,7 @@ export default function App() {
             </div>
             <div className="form-body">
               <p className="form-intro">
-                This removes the saved products and transactions from this
-                browser. You can’t undo this action.
+                This removes the saved products and transactions {storageMode === "cloud" ? "from your shop account" : "from this browser"}. You can’t undo this action.
               </p>
               <div className="form-actions">
                 <Button kind="secondary" onClick={() => setClearConfirm(false)}>
@@ -389,9 +544,9 @@ export default function App() {
                 <Button
                   kind="quiet"
                   onClick={() => {
-                    setData(resetState());
+                    setData(clearedWorkspace());
                     setClearConfirm(false);
-                    notify("Local records cleared from this browser.");
+                    notify(storageMode === "cloud" ? "Shop records cleared from Supabase." : "Local records cleared from this browser.");
                   }}
                 >
                   Clear records
@@ -714,10 +869,10 @@ function Dashboard() {
                     <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
                       <stop
                         offset="0%"
-                        stopColor="#39a77d"
+                        stopColor="#245C3A"
                         stopOpacity={0.18}
                       />
-                      <stop offset="95%" stopColor="#39a77d" stopOpacity={0} />
+                      <stop offset="95%" stopColor="#245C3A" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="#edf0ec" />
@@ -741,7 +896,7 @@ function Dashboard() {
                     type="monotone"
                     dataKey="revenue"
                     name="Sales revenue"
-                    stroke="#3da77d"
+                    stroke="#245C3A"
                     strokeWidth={2.5}
                     fill="url(#rev)"
                   />
@@ -2318,8 +2473,7 @@ function VoicePage() {
             <Volume2 size={15} />
             <span>
               Spoken replies are {data.settings.voice ? "on" : "off"} in
-              settings. Your business figures come from this device’s saved
-              records.
+              settings. Your business figures come from your saved shop records.
             </span>
           </div>
         </Card>
@@ -2328,7 +2482,7 @@ function VoicePage() {
   );
 }
 
-function Settings({ onClear }: { onClear: () => void }) {
+function Settings({ onClear, storageMode, onSignOut }: { onClear: () => void; storageMode: "local" | "cloud"; onSignOut?: () => void }) {
   const { data, setData, notify } = useStore();
   const [name, setName] = useState(data.settings.storeName),
     [language, setLanguage] = useState(data.settings.language);
@@ -2342,7 +2496,7 @@ function Settings({ onClear }: { onClear: () => void }) {
         language,
       },
     }));
-    notify("Settings saved on this device.");
+    notify(storageMode === "cloud" ? "Settings saved to your shop account." : "Settings saved on this device.");
   }
   return (
     <>
@@ -2355,7 +2509,7 @@ function Settings({ onClear }: { onClear: () => void }) {
         <form className="form-body" onSubmit={save}>
           <div className="settings-section">
             <h2>Your shop</h2>
-            <p>These details stay in this browser workspace.</p>
+            <p>{storageMode === "cloud" ? "These details are shared with members of your shop." : "These details stay in this browser workspace."}</p>
             <label>
               Shop name
               <input
@@ -2431,8 +2585,9 @@ function Settings({ onClear }: { onClear: () => void }) {
               Load sample store
             </Button>
             <Button kind="quiet" onClick={onClear}>
-              Clear local records
+              {storageMode === "cloud" ? "Clear shop records" : "Clear local records"}
             </Button>
+            {onSignOut && <Button kind="secondary" icon={<LogOut size={16} />} onClick={onSignOut}>Sign out</Button>}
           </div>
         </form>
       </Card>
@@ -2441,14 +2596,10 @@ function Settings({ onClear }: { onClear: () => void }) {
           <Activity size={19} />
         </div>
         <div>
-          <strong>Local demo mode</strong>
-          <p>
-            Records save in this browser on this device. A Supabase project is
-            not connected yet, so sign-in, multi-device sync and cloud backup
-            are not active.
-          </p>
+          <strong>{storageMode === "cloud" ? "Supabase cloud mode" : "Local demo mode"}</strong>
+          <p>{storageMode === "cloud" ? "You are signed in. Shop records sync to your Supabase project and are restricted to store members." : "Records save in this browser on this device. Add Supabase settings to enable sign-in and cloud sync."}</p>
         </div>
-        <span className="mode-label">LOCAL ONLY</span>
+        <span className="mode-label">{storageMode === "cloud" ? "CLOUD SYNC" : "LOCAL ONLY"}</span>
       </Card>
     </>
   );
