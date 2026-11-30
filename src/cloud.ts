@@ -1,4 +1,4 @@
-import { emptyState, type State } from "./domain";
+import { emptyState, type State, type BusinessType } from "./domain";
 import { supabase } from "./supabase";
 
 export type CloudStore = { store_id: string; store_name: string; role: string };
@@ -15,9 +15,10 @@ export async function getMyStores(): Promise<CloudStore[]> {
   return (data ?? []) as CloudStore[];
 }
 
-export async function createStore(name: string): Promise<string> {
+export async function createStore(name: string, businessType: BusinessType): Promise<string> {
   const { data, error } = await client().rpc("create_store_for_current_user", {
     p_name: name.trim(),
+    p_business_type: businessType,
   });
   if (error) throw error;
   if (typeof data !== "string") throw new Error("Supabase did not return the new shop ID.");
