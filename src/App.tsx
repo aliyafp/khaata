@@ -65,6 +65,7 @@ import {
   rupeesToPaise,
   summary,
   type Product,
+  type BusinessType,
   type State,
   type TxDraftLine,
 } from "./domain";
@@ -72,7 +73,7 @@ import { guessCategory, parseLedgerSpeech, type LedgerItem } from "./ledger";
 import { loadState, resetState } from "./persist";
 import { interpret, speak } from "./voice";
 import { supabase } from "./supabase";
-import { AuthScreen, ResetPasswordScreen, StoreSetupScreen } from "./Auth";
+import { AuthScreen, BusinessSetupScreen, ResetPasswordScreen, StoreSetupScreen } from "./Auth";
 import { BrandMark, BrandWord } from "./Brand";
 import {
   createStore,
@@ -122,8 +123,17 @@ export default function App() {
 
 function LocalAuthRoot() {
   const [entered, setEntered] = useState(false);
-  if (entered) return <Workspace />;
-  return <AuthScreen localOnly onLocalContinue={() => setEntered(true)} />;
+  const [localState, setLocalState] = useState<State | null>(null);
+  const [setupDone, setSetupDone] = useState(false);
+  if (entered && localState && setupDone) return <Workspace initialData={localState} />;
+  if (entered && localState) return <BusinessSetupScreen initialType={localState.settings.businessType || "kirana"} onContinue={(businessType) => {
+    setLocalState({ ...localState, settings: { ...localState.settings, businessType } });
+    setSetupDone(true);
+  }} />;
+  return <AuthScreen localOnly onLocalContinue={() => {
+    setLocalState(loadState());
+    setEntered(true);
+  }} />;
 }
 
 function SupabaseRoot() {
@@ -176,11 +186,11 @@ function SupabaseRoot() {
   if (storesLoading) return <StartupScreen message="Loading your shop…" />;
   if (storeError && !stores.length) return <StartupScreen message={storeError} onRetry={refreshStores} />;
   if (!stores.length) {
-    return <StoreSetupScreen busy={creatingStore} error={storeError} onCreate={async (name) => {
+    return <StoreSetupScreen busy={creatingStore} error={storeError} onCreate={async (name, businessType) => {
       setCreatingStore(true);
       setStoreError("");
       try {
-        await createStore(name);
+        await createStore(name, businessType);
         await refreshStores();
       } catch (error) {
         setStoreError(error instanceof Error ? error.message : "Could not create your shop.");
@@ -233,6 +243,17 @@ function CloudWorkspace({ store, email, onSignOut }: { store: CloudStore; email:
 
   if (loading) return <StartupScreen message="Loading your shop records…" />;
   if (error || !initialData) return <StartupScreen message={error || "Could not load your shop records."} onRetry={() => window.location.reload()} />;
+  if (!initialData.settings.businessType) return <BusinessSetupScreen initialType="kirana" onContinue={async (businessType) => {
+    const updated = { ...initialData, settings: { ...initialData.settings, businessType } };
+    try {
+      const nextRevision = await saveStoreState(store.store_id, updated, revisionRef.current);
+      revisionRef.current = nextRevision;
+      setRevision(nextRevision);
+      setInitialData(updated);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Could not save your shop type.");
+    }
+  }} />;
   return <Workspace key={store.store_id} initialData={initialData} storageMode="cloud" storageLabel={`Cloud sync · v${revision}`} onDataChange={persist} userEmail={email} onSignOut={onSignOut} />;
 }
 
@@ -1296,7 +1317,7 @@ function ProductForm({
   close: () => void;
   initial?: Product;
 }) {
-  const { setData, notify } = useStore();
+  const { data, setData, notify } = useStore();
   const [error, setError] = useState("");
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -1376,6 +1397,7 @@ function ProductForm({
     );
     close();
   }
+  const sizeLabel = data.settings.businessType === "kirana" ? "Pack / unit size" : data.settings.businessType === "footwear" ? "Footwear size" : data.settings.businessType === "clothing" ? "Clothing size" : "Size / variant";
   return (
     <form className="form-body" onSubmit={submit}>
       <p className="form-intro">
@@ -1404,20 +1426,20 @@ function ProductForm({
           />
         </label>
         <label>
-          Collection
+          {data.settings.businessType === "kirana" ? "Brand" : "Collection / style"}
           <input
             name="collection"
-            placeholder="e.g. Winter 2026"
+            placeholder={data.settings.businessType === "kirana" ? "e.g. Tata, Amul" : "e.g. Festive collection"}
             defaultValue={initial?.collection}
           />
         </label>
       </div>
       <div className="form-grid">
         <label>
-          Size
+          {sizeLabel}
           <input
             name="size"
-            placeholder="e.g. M, 32"
+            placeholder={data.settings.businessType === "kirana" ? "e.g. 1 kg, 500 ml, 10 pcs" : data.settings.businessType === "footwear" ? "e.g. UK 7, EU 40" : "e.g. S, M, 32"}
             defaultValue={initial?.size}
           />
         </label>
@@ -2283,6 +2305,13 @@ function VoicePage() {
   const Speech = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
   const supported = Boolean(Speech);
   const language = data.settings.language || "en-IN";
+  const categoryOptions = data.settings.businessType === "clothing"
+    ? ["Sarees", "Ethnic wear", "Tops & shirts", "Bottoms", "Fabrics", "Clothing · General"]
+    : data.settings.businessType === "footwear"
+      ? ["Shoes", "Sandals", "Slippers", "Boots", "Heels", "Footwear · General"]
+      : data.settings.businessType === "kirana"
+        ? ["Staples & grains", "Fresh produce", "Dairy", "Snacks", "Beverages", "Household", "Personal care", "Kirana · General"]
+        : ["Groceries", "Dairy", "Clothing", "Household", "Stationery", "General"];
   const labels: Record<string, { prompt: string; button: string; recording: string; hint: string }> = {
     "en-IN": { prompt: "Say what came in or went out. I’ll write each item into your book.", button: "Ask Khaata · Start speaking", recording: "Listening… tap to finish", hint: "English · Hindi · ಕನ್ನಡ" },
     "hi-IN": { prompt: "जो सामान आया या बिका, बोलिए। मैं हर चीज़ आपकी बही में लिखूँगा।", button: "खाता से बोलें · रिकॉर्ड शुरू करें", recording: "सुन रहा है… पूरा होने पर दबाएँ", hint: "हिंदी · English · ಕನ್ನಡ" },
@@ -2296,7 +2325,7 @@ function VoicePage() {
     const items: ReviewItem[] = parsed.items.map((item) => {
       const product = data.products.find((p) => !p.archived && p.name.toLocaleLowerCase() === item.name.toLocaleLowerCase());
       const price = item.unitPrice || (product ? (parsed.kind === "sale" ? product.price : product.cost) / 100 : 0);
-      return { ...item, unitPrice: price, category: product?.category || item.category, productId: product?.id };
+      return { ...item, unitPrice: price, category: product?.category || guessCategory(item.name, data.settings.businessType), productId: product?.id };
     });
     setTranscript(line);
     setMessages((current) => [...current, { who: "you", text: line }, { who: "khaata", text: items.length + " item" + (items.length === 1 ? "" : "s") + " sorted into your Khaata book as a " + parsed.kind + ". Check the rows and prices before saving." }]);
@@ -2354,7 +2383,7 @@ function VoicePage() {
     setPending((p) => p ? { ...p, items: [...p.items, { name: "", quantity: 1, unitPrice: 0, category: "General" }] } : { type: "purchase", items: [{ name: "", quantity: 1, unitPrice: 0, category: "General" }], key: makeId(), transcript: "" });
   }
   function updateRow(index: number, key: keyof ReviewItem, value: string) {
-    setPending((p) => p ? { ...p, items: p.items.map((item, i) => i === index ? { ...item, [key]: key === "quantity" || key === "unitPrice" ? Number(value) : value } : item) } : p);
+    setPending((p) => p ? { ...p, items: p.items.map((item, i) => i === index ? { ...item, [key]: key === "quantity" || key === "unitPrice" ? Number(value) : value, ...(key === "name" ? { category: guessCategory(value, data.settings.businessType) } : {}) } : item) } : p);
   }
   function confirm() {
     if (!pending || busy) return;
@@ -2365,7 +2394,7 @@ function VoicePage() {
         let product = products.find((p) => !p.archived && (p.id === item.productId || p.name.toLocaleLowerCase() === item.name.trim().toLocaleLowerCase()));
         if (!product && pending.type === "purchase") {
           const cost = rupeesToPaise(item.unitPrice || 0);
-          product = { id: makeId(), name: item.name.trim(), category: item.category.trim() || guessCategory(item.name), collection: "", description: "Added from voice ledger", size: "", colour: "", qty: 0, cost, price: cost, threshold: 3, archived: false, updatedAt: now() };
+          product = { id: makeId(), name: item.name.trim(), category: item.category.trim() || guessCategory(item.name, data.settings.businessType), collection: "", description: "Added from voice ledger", size: "", colour: "", qty: 0, cost, price: cost, threshold: 3, archived: false, updatedAt: now() };
           products.push(product);
         }
         if (!product) throw new Error("“" + item.name + "” is not in your stock yet. Record its purchase first, then add the sale.");
@@ -2445,7 +2474,7 @@ function VoicePage() {
                 <input aria-label={"Unit price " + (index + 1)} type="number" min="0" step="0.01" value={item.unitPrice} onChange={(e) => updateRow(index, "unitPrice", e.target.value)} />
                 <strong>{money(rupeesToPaise(item.quantity * item.unitPrice))}</strong>
               </div>)}
-              <datalist id="khaata-categories">{["Groceries", "Dairy", "Clothing", "Household", "Stationery", "General"].map((category) => <option key={category} value={category} />)}</datalist>
+              <datalist id="khaata-categories">{categoryOptions.map((category) => <option key={category} value={category} />)}</datalist>
               {!pending.items.length && <p className="ledger-empty-row">I kept your spoken words. Add rows here or type each item to make a book entry.</p>}
               <button className="ledger-add-row" onClick={addBlankRow}><Plus size={16} /> Add another item</button>
               <div className="ledger-total"><span>BOOK TOTAL · {pending.items.length} ITEMS</span><strong>{money(rupeesToPaise(pending.items.reduce((n, item) => n + item.quantity * item.unitPrice, 0)))}</strong></div>
@@ -2467,7 +2496,8 @@ function VoicePage() {
 function Settings({ onClear, storageMode, onSignOut }: { onClear: () => void; storageMode: "local" | "cloud"; onSignOut?: () => void }) {
   const { data, setData, notify } = useStore();
   const [name, setName] = useState(data.settings.storeName),
-    [language, setLanguage] = useState(data.settings.language);
+    [language, setLanguage] = useState(data.settings.language),
+    [businessType, setBusinessType] = useState<BusinessType>(data.settings.businessType || "general");
   function save(e: FormEvent) {
     e.preventDefault();
     setData((s) => ({
@@ -2476,6 +2506,7 @@ function Settings({ onClear, storageMode, onSignOut }: { onClear: () => void; st
         ...s.settings,
         storeName: name.trim() || "My shop",
         language,
+        businessType,
       },
     }));
     notify(storageMode === "cloud" ? "Settings saved to your shop account." : "Settings saved on this device.");
@@ -2509,6 +2540,16 @@ function Settings({ onClear, storageMode, onSignOut }: { onClear: () => void; st
               <small className="field-help">
                 INR is the currency for this initial setup.
               </small>
+            </label>
+            <label>
+              Shop type
+              <select value={businessType} onChange={(e) => setBusinessType(e.target.value as BusinessType)}>
+                <option value="kirana">Kirana / grocery</option>
+                <option value="clothing">Clothing & textiles</option>
+                <option value="footwear">Footwear</option>
+                <option value="general">Other retail shop</option>
+              </select>
+              <small className="field-help">This adjusts Khaata’s voice category suggestions.</small>
             </label>
           </div>
           <div className="settings-section">
