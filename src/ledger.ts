@@ -15,6 +15,7 @@ const numberWords: Record<string, number> = {
   aaru: 6, elu: 7, entu: 8, ombattu: 9, hattu: 10,
   एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9, दस: 10,
   ಒಂದು: 1, ಎರಡು: 2, ಮೂರು: 3, ನಾಲ್ಕು: 4, ಐದು: 5, ಆರು: 6, ಏಳು: 7, ಎಂಟು: 8, ಒಂಬತ್ತು: 9, ಹತ್ತು: 10,
+  पचास: 50, सौ: 100, ಐವತ್ತು: 50, ನೂರು: 100,
 };
 
 const amount = (raw: string) => {
@@ -25,6 +26,10 @@ const amount = (raw: string) => {
 
 export function guessCategory(name: string) {
   const n = name.toLocaleLowerCase();
+  if (/चावल|दाल|आटा|तेल|चीनी|सब्जी|सब्ज़ी|फल/.test(n)) return "Groceries";
+  if (/दूध|दही|पनीर/.test(n)) return "Dairy";
+  if (/कपड़ा|कपड़े|साड़ी/.test(n)) return "Clothing";
+  if (/साबुन|सफ़ाई|सफाई/.test(n)) return "Household";
   if (/fruit|vegetable|sabzi|phal|aaloo|aloo|tamatar|pyaaz|ಮಾವು|ಸೊಪ್ಪು|ಹಣ್ಣು|ತರಕಾರಿ|ಅಕ್ಕಿ|rice|dal|atta|sugar|oil|ಮಸಾಲೆ|ಬೇಳೆ/.test(n)) return "Groceries";
   if (/milk|dairy|curd|yogurt|paneer|cheese|butter|ದूಧ|ಹಾಲು|ಮೊಸರು/.test(n)) return "Dairy";
   if (/shirt|trouser|dress|saree|cloth|fabric|kurta|dupatta|ಕपड़े|ಬಟ್ಟೆ|ಸೀರೆ/.test(n)) return "Clothing";
@@ -35,7 +40,7 @@ export function guessCategory(name: string) {
 
 function cleanItemName(name: string) {
   return name
-    .replace(/\b(?:kg|kgs|kilo|kilos|gram|grams|g|litre|liter|litres|liters|ml|piece|pieces|pcs|packet|packets|dozen)\b/gi, " ")
+    .replace(/\b(?:kg|kgs|kilo|kilos|gram|grams|g|litre|liter|litres|liters|ml|piece|pieces|pcs|packet|packets|dozen|किलो|किलोग्राम|ग्राम|लीटर|पीस|नग|ಕೆಜಿ|ಕಿಲೋ|ಗ್ರಾಂ|ಲೀಟರ್|ಪೀಸ್)\b/gi, " ")
     .replace(/\b(?:rupees?|rs\.?|each|per|total|only)\b/gi, " ")
     .replace(/[₹,;.!?]+/g, " ")
     .replace(/\s+/g, " ")
@@ -45,7 +50,7 @@ function cleanItemName(name: string) {
 /** A small offline parser: spoken words are kept locally and parsed into reviewable rows. */
 export function parseLedgerSpeech(utterance: string): { kind: LedgerKind; items: LedgerItem[] } {
   const text = utterance.trim();
-  const kind: LedgerKind = /\b(sold|sale|sell|बेचा|बेची|बेचे|ಮಾರಿದ|ಮಾರಾಟ)\b/i.test(text) ? "sale" : "purchase";
+  const kind: LedgerKind = /\b(sold|sale|sell|बेचा|बेची|बेचे|बेच|ಮಾರಿದ|ಮಾರಿದೆ|ಮಾರಾಟ)\b/i.test(text) ? "sale" : "purchase";
   const segments = text
     .replace(/^(?:please\s+)?(?:i\s+)?(?:have\s+)?(?:bought|buy|purchased|purchase|added|add|sold|sell|sale|खरीदा|खरीदे|खरीदी|बेचा|बेची|खरीद|ಮಾರಿದ|ಖರೀದಿಸಿದ|ಖರೀದಿ|ಸೇರಿಸಿ)\b[\s:,-]*/i, "")
     .split(/[,;\n]+|\s+and\s+|\s+और\s+|\s+ಮತ್ತು\s+/i)
@@ -54,10 +59,10 @@ export function parseLedgerSpeech(utterance: string): { kind: LedgerKind; items:
   const rows: LedgerItem[] = [];
   for (const segment of segments) {
     const normalized = segment
-      .replace(/\b(?:bought|buy|purchased|purchase|added|add|sold|sell|sale|of|rupees?|rs\.?)\b/gi, " ")
+      .replace(/\b(?:bought|buy|purchased|purchase|added|add|sold|sell|sale|of|rupees?|rs\.?|मैंने|मैं|खरीदा|खरीदे|खरीदी|खरीद|बेचा|बेचे|बेची|बेच|रुपये|रुपया|रुपए|में|का|की|के|नग|ನಾನು|ಖರೀದಿಸಿದ|ಖರೀದಿಸಿದೆ|ಖರೀದಿ|ಮಾರಿದ|ಮಾರಿದೆ|ರೂಪಾಯಿ|ರೂಪಾಯಿಗೆ|ನಲ್ಲಿ)\b/gi, " ")
       .replace(/[₹]/g, " ")
       .trim();
-    const qtyFirst = normalized.match(/^(\d[\d,]*(?:\.\d+)?|[\p{L}\p{M}]+)\s*(?:kg|kgs|kilo|kilos|gram|grams|g|litre|liter|litres|liters|ml|pieces?|pcs|packets?|dozen)?\s*(?:of\s*)?([\p{L}\p{M}][\p{L}\p{M} '&’-]*?)(?:\s+(?:at|for|@)\s*₹?\s*(\d[\d,]*(?:\.\d+)?))?(?:\s*(?:each|per\s+(?:kg|piece|unit)))?$/iu);
+    const qtyFirst = normalized.match(/^(\d[\d,]*(?:\.\d+)?|[\p{L}\p{M}]+)\s*(?:kg|kgs|kilo|kilos|gram|grams|g|litre|liter|litres|liters|ml|pieces?|pcs|packets?|dozen)?\s*(?:of\s*)?([\p{L}\p{M}][\p{L}\p{M} '&’-]*?)(?:\s+(?:(?:at|for|@)\s*)?₹?\s*(\d[\d,]*(?:\.\d+)?))?(?:\s*(?:each|per\s+(?:kg|piece|unit)))?$/iu);
     const trailing = normalized.match(/^([\p{L}\p{M}][\p{L}\p{M} '&’-]*?)\s+(\d[\d,]*(?:\.\d+)?)\s*(?:at|for|@)\s*₹?\s*(\d[\d,]*(?:\.\d+)?)(?:\s*(?:each|per\s+(?:kg|piece|unit)))?$/iu);
     const match = qtyFirst ?? trailing;
     if (!match) continue;
